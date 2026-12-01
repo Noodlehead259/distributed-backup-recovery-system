@@ -1,0 +1,37 @@
+syntax = "proto3";
+
+package dbrs.metadata.v1;
+
+enum ReplicaStateProto {
+  REPLICA_STATE_UNSPECIFIED = 0;
+  REPLICA_STATE_ACTIVE = 1;
+  REPLICA_STATE_UNAVAILABLE = 2;
+  REPLICA_STATE_REPAIRING = 3;
+}
+
+message ManifestChunkProto {
+  string chunk_hash = 1;
+  uint64 chunk_size = 2;
+  uint64 offset = 3;
+}
+
+message FileManifestProto {
+  uint32 schema_version = 1;
+  string logical_name = 2;
+  uint64 original_size = 3;
+  int64 created_at_epoch_ms = 4;
+  repeated ManifestChunkProto chunks = 5;
+}
+
+message ReplicaEntryProto {
+  string node_id = 1;
+  ReplicaStateProto state = 2;
+  int64 updated_at_epoch_ms = 3;
+}
+
+message ChunkRecordProto {
+  uint32 schema_version = 1;
+  string chunk_hash = 2;
+  uint64 chunk_size = 3;
+  repeated ReplicaEntryProto replicas = 4;
+}

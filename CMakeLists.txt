@@ -38,6 +38,23 @@ else()
     set(DBRS_PROTOBUF_TARGET ${Protobuf_LIBRARIES})
 endif()
 
+find_package(RocksDB CONFIG QUIET)
+if(RocksDB_FOUND)
+    if(TARGET RocksDB::rocksdb)
+        set(DBRS_ROCKSDB_TARGET RocksDB::rocksdb)
+    elseif(TARGET RocksDB::rocksdb-shared)
+        set(DBRS_ROCKSDB_TARGET RocksDB::rocksdb-shared)
+    endif()
+endif()
+if(NOT DEFINED DBRS_ROCKSDB_TARGET)
+    find_path(ROCKSDB_INCLUDE_DIR rocksdb/db.h REQUIRED)
+    find_library(ROCKSDB_LIBRARY rocksdb REQUIRED)
+    add_library(dbrs_rocksdb_imported INTERFACE)
+    target_include_directories(dbrs_rocksdb_imported INTERFACE "${ROCKSDB_INCLUDE_DIR}")
+    target_link_libraries(dbrs_rocksdb_imported INTERFACE "${ROCKSDB_LIBRARY}")
+    set(DBRS_ROCKSDB_TARGET dbrs_rocksdb_imported)
+endif()
+
 set(DBRS_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 file(MAKE_DIRECTORY "${DBRS_GENERATED_DIR}")
 
@@ -66,6 +83,7 @@ function(dbrs_generate_proto PROTO_NAME)
 endfunction()
 
 dbrs_generate_proto(storage)
+dbrs_generate_proto(metadata)
 
 add_library(dbrs_common STATIC
     src/common/chunk.cpp
@@ -84,6 +102,7 @@ target_link_libraries(dbrs_common PUBLIC
 
 add_library(dbrs_proto STATIC
     ${storage_GENERATED_SRCS}
+    ${metadata_GENERATED_SRCS}
 )
 target_include_directories(dbrs_proto PUBLIC "${DBRS_GENERATED_DIR}")
 target_link_libraries(dbrs_proto PUBLIC ${DBRS_GRPC_TARGET} ${DBRS_PROTOBUF_TARGET})
@@ -98,6 +117,12 @@ add_library(dbrs_storage STATIC
 )
 target_include_directories(dbrs_storage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(dbrs_storage PUBLIC dbrs_common dbrs_proto)
+
+add_library(dbrs_metadata STATIC
+    src/coordinator/metadata_store.cpp
+)
+target_include_directories(dbrs_metadata PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(dbrs_metadata PUBLIC dbrs_common dbrs_proto ${DBRS_ROCKSDB_TARGET})
 
 add_executable(storage_node
     src/storage/main.cpp
@@ -118,9 +143,15 @@ if(BUILD_TESTING)
         tests/unit/chunk_test.cpp
         tests/unit/config_test.cpp
         tests/unit/hash_test.cpp
+        tests/unit/metadata_store_test.cpp
         tests/unit/thread_pool_test.cpp
     )
-    target_link_libraries(unit_tests PRIVATE dbrs_common dbrs_storage GTest::gtest_main)
+    target_link_libraries(unit_tests PRIVATE
+        dbrs_common
+        dbrs_storage
+        dbrs_metadata
+        GTest::gtest_main
+    )
     add_test(NAME unit_tests COMMAND unit_tests)
 
     add_executable(integration_tests
