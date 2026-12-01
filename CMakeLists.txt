@@ -11,16 +11,34 @@ elseif(MSVC)
     add_compile_options(/W4)
 endif()
 
+find_package(OpenSSL REQUIRED)
+find_package(Threads REQUIRED)
+
+add_library(dbrs_common STATIC
+    src/common/chunk.cpp
+    src/common/config.cpp
+    src/common/hash.cpp
+    src/common/thread_pool.cpp
+)
+target_include_directories(dbrs_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(dbrs_common PUBLIC OpenSSL::Crypto Threads::Threads)
+
 add_executable(backup_client
     src/client/main.cpp
 )
-target_include_directories(backup_client PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(backup_client PRIVATE dbrs_common)
 
 include(CTest)
 if(BUILD_TESTING)
-    add_executable(smoke_test
-        tests/unit/smoke_test.cpp
+    find_package(GTest REQUIRED)
+    include(GoogleTest)
+
+    add_executable(unit_tests
+        tests/unit/chunk_test.cpp
+        tests/unit/config_test.cpp
+        tests/unit/hash_test.cpp
+        tests/unit/thread_pool_test.cpp
     )
-    target_include_directories(smoke_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-    add_test(NAME smoke_test COMMAND smoke_test)
+    target_link_libraries(unit_tests PRIVATE dbrs_common GTest::gtest_main)
+    add_test(NAME unit_tests COMMAND unit_tests)
 endif()
