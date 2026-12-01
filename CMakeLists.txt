@@ -84,6 +84,7 @@ endfunction()
 
 dbrs_generate_proto(storage)
 dbrs_generate_proto(metadata)
+dbrs_generate_proto(coordinator)
 
 add_library(dbrs_common STATIC
     src/common/chunk.cpp
@@ -103,6 +104,7 @@ target_link_libraries(dbrs_common PUBLIC
 add_library(dbrs_proto STATIC
     ${storage_GENERATED_SRCS}
     ${metadata_GENERATED_SRCS}
+    ${coordinator_GENERATED_SRCS}
 )
 target_include_directories(dbrs_proto PUBLIC "${DBRS_GENERATED_DIR}")
 target_link_libraries(dbrs_proto PUBLIC ${DBRS_GRPC_TARGET} ${DBRS_PROTOBUF_TARGET})
@@ -118,21 +120,34 @@ add_library(dbrs_storage STATIC
 target_include_directories(dbrs_storage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(dbrs_storage PUBLIC dbrs_common dbrs_proto)
 
-add_library(dbrs_metadata STATIC
+add_library(dbrs_coordinator STATIC
+    src/coordinator/coordinator_service.cpp
     src/coordinator/metadata_store.cpp
+    src/coordinator/node_manager.cpp
+    src/coordinator/placement.cpp
 )
-target_include_directories(dbrs_metadata PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(dbrs_metadata PUBLIC dbrs_common dbrs_proto ${DBRS_ROCKSDB_TARGET})
+target_include_directories(dbrs_coordinator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(dbrs_coordinator PUBLIC
+    dbrs_common
+    dbrs_proto
+    dbrs_storage
+    ${DBRS_ROCKSDB_TARGET}
+)
 
 add_executable(storage_node
     src/storage/main.cpp
 )
 target_link_libraries(storage_node PRIVATE dbrs_storage)
 
+add_executable(coordinator
+    src/coordinator/main.cpp
+)
+target_link_libraries(coordinator PRIVATE dbrs_coordinator)
+
 add_executable(backup_client
     src/client/main.cpp
 )
-target_link_libraries(backup_client PRIVATE dbrs_common)
+target_link_libraries(backup_client PRIVATE dbrs_common dbrs_proto)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -144,19 +159,26 @@ if(BUILD_TESTING)
         tests/unit/config_test.cpp
         tests/unit/hash_test.cpp
         tests/unit/metadata_store_test.cpp
+        tests/unit/placement_test.cpp
         tests/unit/thread_pool_test.cpp
     )
     target_link_libraries(unit_tests PRIVATE
         dbrs_common
         dbrs_storage
-        dbrs_metadata
+        dbrs_coordinator
         GTest::gtest_main
     )
     add_test(NAME unit_tests COMMAND unit_tests)
 
     add_executable(integration_tests
+        tests/integration/coordinator_placement_test.cpp
         tests/integration/storage_grpc_test.cpp
     )
-    target_link_libraries(integration_tests PRIVATE dbrs_common dbrs_storage GTest::gtest_main)
+    target_link_libraries(integration_tests PRIVATE
+        dbrs_common
+        dbrs_storage
+        dbrs_coordinator
+        GTest::gtest_main
+    )
     add_test(NAME integration_tests COMMAND integration_tests)
 endif()

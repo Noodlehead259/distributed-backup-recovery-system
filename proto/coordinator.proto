@@ -1,0 +1,137 @@
+syntax = "proto3";
+
+package dbrs.coordinator.v1;
+
+service CoordinatorService {
+  rpc CheckChunkExists(CheckChunkExistsRequest) returns (CheckChunkExistsResponse);
+  rpc BackupChunk(BackupChunkRequest) returns (BackupChunkResponse);
+  rpc CommitFileManifest(CommitFileManifestRequest) returns (CommitFileManifestResponse);
+  rpc GetFileManifest(GetFileManifestRequest) returns (GetFileManifestResponse);
+  rpc RestoreChunk(RestoreChunkRequest) returns (RestoreChunkResponse);
+  rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  rpc GetFileInfo(GetFileInfoRequest) returns (GetFileInfoResponse);
+  rpc GetClusterStatus(GetClusterStatusRequest) returns (GetClusterStatusResponse);
+  rpc TriggerRepair(TriggerRepairRequest) returns (TriggerRepairResponse);
+}
+
+message CheckChunkExistsRequest {
+  string chunk_hash = 1;
+  uint64 chunk_size = 2;
+}
+
+message CheckChunkExistsResponse {
+  bool exists = 1;
+  uint32 healthy_replicas = 2;
+  repeated string replica_node_ids = 3;
+}
+
+message BackupChunkRequest {
+  string chunk_hash = 1;
+  bytes data = 2;
+}
+
+message BackupChunkResponse {
+  bool deduplicated = 1;
+  uint32 replica_count = 2;
+  repeated string node_ids = 3;
+}
+
+message ManifestChunkInput {
+  string chunk_hash = 1;
+  uint64 chunk_size = 2;
+  uint64 offset = 3;
+}
+
+message CommitFileManifestRequest {
+  string logical_name = 1;
+  uint64 original_size = 2;
+  repeated ManifestChunkInput chunks = 3;
+}
+
+message CommitFileManifestResponse {
+  bool success = 1;
+  string logical_name = 2;
+  uint64 chunk_count = 3;
+}
+
+message GetFileManifestRequest {
+  string logical_name = 1;
+}
+
+message ManifestChunkInfo {
+  string chunk_hash = 1;
+  uint64 chunk_size = 2;
+  uint64 offset = 3;
+  repeated string active_replica_nodes = 4;
+  repeated string unavailable_replica_nodes = 5;
+}
+
+message FileManifestResponse {
+  string logical_name = 1;
+  uint64 original_size = 2;
+  int64 created_at_epoch_ms = 3;
+  repeated ManifestChunkInfo chunks = 4;
+}
+
+message GetFileManifestResponse {
+  FileManifestResponse manifest = 1;
+}
+
+message RestoreChunkRequest {
+  string chunk_hash = 1;
+}
+
+message RestoreChunkResponse {
+  string chunk_hash = 1;
+  bytes data = 2;
+  string source_node_id = 3;
+}
+
+message ListFilesRequest {}
+
+message FileSummary {
+  string logical_name = 1;
+  uint64 original_size = 2;
+  uint64 chunk_count = 3;
+  int64 created_at_epoch_ms = 4;
+}
+
+message ListFilesResponse {
+  repeated FileSummary files = 1;
+}
+
+message GetFileInfoRequest {
+  string logical_name = 1;
+}
+
+message GetFileInfoResponse {
+  FileManifestResponse manifest = 1;
+}
+
+message GetClusterStatusRequest {}
+
+message StorageNodeStatus {
+  string node_id = 1;
+  string address = 2;
+  bool healthy = 3;
+  uint32 consecutive_failures = 4;
+  string last_error = 5;
+}
+
+message GetClusterStatusResponse {
+  uint32 replication_factor = 1;
+  uint64 total_files = 2;
+  uint64 total_unique_chunks = 3;
+  uint64 under_replicated_chunks = 4;
+  uint64 unavailable_chunks = 5;
+  repeated StorageNodeStatus nodes = 6;
+}
+
+message TriggerRepairRequest {}
+
+message TriggerRepairResponse {
+  uint64 scanned_chunks = 1;
+  uint64 repaired_chunks = 2;
+  uint64 still_under_replicated = 3;
+  uint64 unrecoverable_chunks = 4;
+}
