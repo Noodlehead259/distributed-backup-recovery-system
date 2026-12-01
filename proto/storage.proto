@@ -1,0 +1,59 @@
+syntax = "proto3";
+
+package dbrs.storage.v1;
+
+service StorageService {
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+  rpc PutChunk(PutChunkRequest) returns (PutChunkResponse);
+  rpc GetChunk(GetChunkRequest) returns (GetChunkResponse);
+  rpc HasChunk(HasChunkRequest) returns (HasChunkResponse);
+  rpc DeleteChunk(DeleteChunkRequest) returns (DeleteChunkResponse);
+}
+
+message HealthCheckRequest {}
+
+message HealthCheckResponse {
+  string node_id = 1;
+  bool healthy = 2;
+  string version = 3;
+  string message = 4;
+}
+
+message PutChunkRequest {
+  string chunk_hash = 1;
+  bytes data = 2;
+}
+
+message PutChunkResponse {
+  bool success = 1;
+  string message = 2;
+  string verified_hash = 3;
+}
+
+message GetChunkRequest {
+  string chunk_hash = 1;
+}
+
+message GetChunkResponse {
+  bool success = 1;
+  bytes data = 2;
+  string message = 3;
+}
+
+message HasChunkRequest {
+  string chunk_hash = 1;
+}
+
+message HasChunkResponse {
+  bool exists = 1;
+  string message = 2;
+}
+
+message DeleteChunkRequest {
+  string chunk_hash = 1;
+}
+
+message DeleteChunkResponse {
+  bool success = 1;
+  string message = 2;
+}

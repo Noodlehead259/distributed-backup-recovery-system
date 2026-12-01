@@ -13,20 +13,96 @@ endif()
 
 find_package(OpenSSL REQUIRED)
 find_package(Threads REQUIRED)
+find_package(Protobuf REQUIRED)
+find_package(gRPC CONFIG QUIET)
+
+if(gRPC_FOUND)
+    set(DBRS_GRPC_TARGET gRPC::grpc++)
+    set(DBRS_GRPC_PLUGIN $<TARGET_FILE:gRPC::grpc_cpp_plugin>)
+    if(TARGET protobuf::libprotobuf)
+        set(DBRS_PROTOBUF_TARGET protobuf::libprotobuf)
+    else()
+        set(DBRS_PROTOBUF_TARGET ${Protobuf_LIBRARIES})
+    endif()
+    if(TARGET protobuf::protoc)
+        set(DBRS_PROTOC $<TARGET_FILE:protobuf::protoc>)
+    else()
+        find_program(DBRS_PROTOC protoc REQUIRED)
+    endif()
+else()
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(GRPC REQUIRED IMPORTED_TARGET grpc++ protobuf)
+    find_program(DBRS_PROTOC protoc REQUIRED)
+    find_program(DBRS_GRPC_PLUGIN grpc_cpp_plugin REQUIRED)
+    set(DBRS_GRPC_TARGET PkgConfig::GRPC)
+    set(DBRS_PROTOBUF_TARGET ${Protobuf_LIBRARIES})
+endif()
+
+set(DBRS_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+file(MAKE_DIRECTORY "${DBRS_GENERATED_DIR}")
+
+function(dbrs_generate_proto PROTO_NAME)
+    set(PROTO_FILE "${CMAKE_CURRENT_SOURCE_DIR}/proto/${PROTO_NAME}.proto")
+    set(PB_SRC "${DBRS_GENERATED_DIR}/${PROTO_NAME}.pb.cc")
+    set(PB_HDR "${DBRS_GENERATED_DIR}/${PROTO_NAME}.pb.h")
+    set(GRPC_SRC "${DBRS_GENERATED_DIR}/${PROTO_NAME}.grpc.pb.cc")
+    set(GRPC_HDR "${DBRS_GENERATED_DIR}/${PROTO_NAME}.grpc.pb.h")
+
+    add_custom_command(
+        OUTPUT "${PB_SRC}" "${PB_HDR}" "${GRPC_SRC}" "${GRPC_HDR}"
+        COMMAND ${DBRS_PROTOC}
+            --grpc_out=${DBRS_GENERATED_DIR}
+            --cpp_out=${DBRS_GENERATED_DIR}
+            -I ${CMAKE_CURRENT_SOURCE_DIR}/proto
+            --plugin=protoc-gen-grpc=${DBRS_GRPC_PLUGIN}
+            ${PROTO_FILE}
+        DEPENDS "${PROTO_FILE}"
+        COMMENT "Generating protobuf and gRPC sources for ${PROTO_NAME}.proto"
+        VERBATIM
+    )
+
+    set(${PROTO_NAME}_GENERATED_SRCS "${PB_SRC}" "${GRPC_SRC}" PARENT_SCOPE)
+    set(${PROTO_NAME}_GENERATED_HDRS "${PB_HDR}" "${GRPC_HDR}" PARENT_SCOPE)
+endfunction()
+
+dbrs_generate_proto(storage)
 
 add_library(dbrs_common STATIC
     src/common/chunk.cpp
     src/common/config.cpp
+    src/common/grpc_utils.cpp
     src/common/hash.cpp
     src/common/thread_pool.cpp
 )
 target_include_directories(dbrs_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(dbrs_common PUBLIC OpenSSL::Crypto Threads::Threads)
-
-add_library(dbrs_storage_core STATIC
-    src/storage/chunk_store.cpp
+target_link_libraries(dbrs_common PUBLIC
+    OpenSSL::Crypto
+    Threads::Threads
+    ${DBRS_GRPC_TARGET}
+    ${DBRS_PROTOBUF_TARGET}
 )
-target_link_libraries(dbrs_storage_core PUBLIC dbrs_common)
+
+add_library(dbrs_proto STATIC
+    ${storage_GENERATED_SRCS}
+)
+target_include_directories(dbrs_proto PUBLIC "${DBRS_GENERATED_DIR}")
+target_link_libraries(dbrs_proto PUBLIC ${DBRS_GRPC_TARGET} ${DBRS_PROTOBUF_TARGET})
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(dbrs_proto PRIVATE -w)
+endif()
+
+add_library(dbrs_storage STATIC
+    src/storage/chunk_store.cpp
+    src/storage/storage_client.cpp
+    src/storage/storage_service.cpp
+)
+target_include_directories(dbrs_storage PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(dbrs_storage PUBLIC dbrs_common dbrs_proto)
+
+add_executable(storage_node
+    src/storage/main.cpp
+)
+target_link_libraries(storage_node PRIVATE dbrs_storage)
 
 add_executable(backup_client
     src/client/main.cpp
@@ -36,7 +112,6 @@ target_link_libraries(backup_client PRIVATE dbrs_common)
 include(CTest)
 if(BUILD_TESTING)
     find_package(GTest REQUIRED)
-    include(GoogleTest)
 
     add_executable(unit_tests
         tests/unit/chunk_store_test.cpp
@@ -45,6 +120,12 @@ if(BUILD_TESTING)
         tests/unit/hash_test.cpp
         tests/unit/thread_pool_test.cpp
     )
-    target_link_libraries(unit_tests PRIVATE dbrs_common dbrs_storage_core GTest::gtest_main)
+    target_link_libraries(unit_tests PRIVATE dbrs_common dbrs_storage GTest::gtest_main)
     add_test(NAME unit_tests COMMAND unit_tests)
+
+    add_executable(integration_tests
+        tests/integration/storage_grpc_test.cpp
+    )
+    target_link_libraries(integration_tests PRIVATE dbrs_common dbrs_storage GTest::gtest_main)
+    add_test(NAME integration_tests COMMAND integration_tests)
 endif()
