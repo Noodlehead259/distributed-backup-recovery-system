@@ -36,8 +36,7 @@ public:
     void RecordHealthProbeSuccess(const std::string& node_id);
     void RecordHealthProbeFailure(const std::string& node_id, const std::string& error_message);
 
-    // Immediately marks a node unhealthy if an operational RPC encounters transport failure,
-    // or increments consecutive failures according to failure_threshold_.
+    // Increments failure count on an operational RPC failure and invalidates in-flight probes.
     void RecordRpcFailure(const std::string& node_id, const std::string& error_message);
 
     // Probes all configured nodes once synchronously.
@@ -47,6 +46,7 @@ private:
     struct Entry {
         ManagedNodeState state;
         std::shared_ptr<StorageNodeClient> client;
+        uint64_t failure_epoch = 0;
     };
 
     uint32_t failure_threshold_;

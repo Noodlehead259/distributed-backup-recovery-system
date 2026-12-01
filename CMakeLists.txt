@@ -122,9 +122,11 @@ target_link_libraries(dbrs_storage PUBLIC dbrs_common dbrs_proto)
 
 add_library(dbrs_coordinator STATIC
     src/coordinator/coordinator_service.cpp
+    src/coordinator/health_monitor.cpp
     src/coordinator/metadata_store.cpp
     src/coordinator/node_manager.cpp
     src/coordinator/placement.cpp
+    src/coordinator/repair_manager.cpp
 )
 target_include_directories(dbrs_coordinator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(dbrs_coordinator PUBLIC
@@ -179,6 +181,7 @@ if(BUILD_TESTING)
     add_executable(integration_tests
         tests/integration/backup_restore_test.cpp
         tests/integration/coordinator_placement_test.cpp
+        tests/integration/health_repair_test.cpp
         tests/integration/storage_grpc_test.cpp
     )
     target_link_libraries(integration_tests PRIVATE

@@ -85,27 +85,51 @@ void NodeManager::RecordHealthProbeFailure(const std::string& node_id,
 }
 
 void NodeManager::RecordRpcFailure(const std::string& node_id, const std::string& error_message) {
-    RecordHealthProbeFailure(node_id, error_message);
+    std::lock_guard<std::mutex> lock(mutex_);
+    auto it = nodes_.find(node_id);
+    if (it == nodes_.end()) {
+        return;
+    }
+    ++it->second.failure_epoch;
+    auto& st = it->second.state;
+    st.consecutive_failures += 1;
+    st.last_error = error_message;
+    if (st.consecutive_failures >= failure_threshold_) {
+        st.healthy = false;
+    }
 }
 
 void NodeManager::ProbeAllNodes(uint32_t timeout_ms) {
-    std::vector<std::pair<std::string, std::shared_ptr<StorageNodeClient>>> targets;
+    struct Target {
+        std::string node_id;
+        std::shared_ptr<StorageNodeClient> client;
+        uint64_t epoch_before = 0;
+    };
+    std::vector<Target> targets;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         targets.reserve(node_order_.size());
         for (const auto& id : node_order_) {
-            targets.emplace_back(id, nodes_.at(id).client);
+            const auto& entry = nodes_.at(id);
+            targets.push_back(Target{id, entry.client, entry.failure_epoch});
         }
     }
 
-    for (const auto& [node_id, client] : targets) {
-        auto res = client->HealthCheck(timeout_ms);
+    for (const auto& t : targets) {
+        auto res = t.client->HealthCheck(timeout_ms);
         if (res.ok() && res.value().healthy) {
-            RecordHealthProbeSuccess(node_id);
+            std::lock_guard<std::mutex> lock(mutex_);
+            auto it = nodes_.find(t.node_id);
+            if (it != nodes_.end() && it->second.failure_epoch == t.epoch_before) {
+                it->second.state.healthy = true;
+                it->second.state.consecutive_failures = 0;
+                it->second.state.last_error.clear();
+            }
         } else if (res.ok()) {
-            RecordHealthProbeFailure(node_id, "Node reported unhealthy: " + res.value().message);
+            RecordHealthProbeFailure(t.node_id,
+                                     "Node reported unhealthy: " + res.value().message);
         } else {
-            RecordHealthProbeFailure(node_id, res.status().ToString());
+            RecordHealthProbeFailure(t.node_id, res.status().ToString());
         }
     }
 }
