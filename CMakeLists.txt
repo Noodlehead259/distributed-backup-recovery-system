@@ -144,10 +144,16 @@ add_executable(coordinator
 )
 target_link_libraries(coordinator PRIVATE dbrs_coordinator)
 
+add_library(dbrs_client STATIC
+    src/client/client.cpp
+)
+target_include_directories(dbrs_client PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(dbrs_client PUBLIC dbrs_common dbrs_proto)
+
 add_executable(backup_client
     src/client/main.cpp
 )
-target_link_libraries(backup_client PRIVATE dbrs_common dbrs_proto)
+target_link_libraries(backup_client PRIVATE dbrs_client)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -171,6 +177,7 @@ if(BUILD_TESTING)
     add_test(NAME unit_tests COMMAND unit_tests)
 
     add_executable(integration_tests
+        tests/integration/backup_restore_test.cpp
         tests/integration/coordinator_placement_test.cpp
         tests/integration/storage_grpc_test.cpp
     )
@@ -178,6 +185,7 @@ if(BUILD_TESTING)
         dbrs_common
         dbrs_storage
         dbrs_coordinator
+        dbrs_client
         GTest::gtest_main
     )
     add_test(NAME integration_tests COMMAND integration_tests)
