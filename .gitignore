@@ -1,0 +1,40 @@
+# Build outputs
+build/
+cmake-build-*/
+out/
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.dylib
+*.dll
+*.exe
+
+# Generated protobuf / gRPC artifacts (if any generated outside build/)
+*.pb.cc
+*.pb.h
+*.grpc.pb.cc
+*.grpc.pb.h
+
+# Runtime data, RocksDB, storage volumes, temp restore files
+data/
+volumes/
+*.db
+*.sst
+*.log
+*.partial
+*.tmp
+restored/
+
+# IDE and OS files
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Local environment files
+.env
+.env.*

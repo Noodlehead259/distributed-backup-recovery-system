@@ -1,0 +1,26 @@
+# Build and VCS
+.git/
+.gitignore
+build/
+cmake-build-*/
+out/
+
+# Local runtime state and data
+data/
+volumes/
+restored/
+*.db
+*.sst
+*.log
+*.partial
+*.tmp
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local environment
+.env
+.env.*
