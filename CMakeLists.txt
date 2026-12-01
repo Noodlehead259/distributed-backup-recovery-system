@@ -23,6 +23,11 @@ add_library(dbrs_common STATIC
 target_include_directories(dbrs_common PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(dbrs_common PUBLIC OpenSSL::Crypto Threads::Threads)
 
+add_library(dbrs_storage_core STATIC
+    src/storage/chunk_store.cpp
+)
+target_link_libraries(dbrs_storage_core PUBLIC dbrs_common)
+
 add_executable(backup_client
     src/client/main.cpp
 )
@@ -34,11 +39,12 @@ if(BUILD_TESTING)
     include(GoogleTest)
 
     add_executable(unit_tests
+        tests/unit/chunk_store_test.cpp
         tests/unit/chunk_test.cpp
         tests/unit/config_test.cpp
         tests/unit/hash_test.cpp
         tests/unit/thread_pool_test.cpp
     )
-    target_link_libraries(unit_tests PRIVATE dbrs_common GTest::gtest_main)
+    target_link_libraries(unit_tests PRIVATE dbrs_common dbrs_storage_core GTest::gtest_main)
     add_test(NAME unit_tests COMMAND unit_tests)
 endif()
